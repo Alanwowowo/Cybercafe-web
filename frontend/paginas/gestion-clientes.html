@@ -62,8 +62,8 @@
 
                 <form id="form-cliente" @submit.prevent="guardarCliente()">
                     <div>
-                        <label for="id-cliente">ID / RUT:</label>
-                        <input type="text" id="id-cliente" x-model="clienteForm.id" placeholder="12.345.678-9">
+                        <label for="id-cliente">RUT:</label>
+                        <input type="text" id="id-cliente" x-model="clienteForm.rut" placeholder="12.345.678-9">
                     </div>
 
                     <div>
@@ -88,12 +88,12 @@
             <section>
                 <h3>Buscar y ordenar clientes</h3>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <input type="text" id="buscar-cliente" x-model="busquedaCliente" placeholder="ID, nombre o email">
+                    <input type="text" id="buscar-cliente" x-model="busquedaCliente" placeholder="RUT, nombre o email">
                     <select x-model="ordenCliente">
                         <option value="nombre-asc">Nombre (A-Z)</option>
                         <option value="nombre-desc">Nombre (Z-A)</option>
-                        <option value="id-asc">ID (Ascendente)</option>
-                        <option value="id-desc">ID (Descendente)</option>
+                        <option value="rut-asc">RUT (Ascendente)</option>
+                        <option value="rut-desc">RUT (Descendente)</option>
                     </select>
                 </div>
             </section>
@@ -105,7 +105,7 @@
                     <table id="tabla-clientes">
                         <thead>
                             <tr>
-                                <th>ID / RUT</th>
+                                <th>RUT</th>
                                 <th>Nombre y Apellido</th>
                                 <th>Email</th>
                                 <th>Acciones</th>
@@ -114,12 +114,12 @@
                         <tbody>
                             <template x-for="cliente in clientesFiltrados" :key="cliente.id">
                                 <tr>
-                                    <td x-text="cliente.id"></td>
+                                    <td x-text="cliente.rut"></td>
                                     <td x-text="cliente.nombre"></td>
                                     <td x-text="cliente.correo"></td>
-                                    <td>
-                                        <button type="button" disabled @click="editarCliente(cliente)">Editar</button>
-                                        <button type="button" disabled @click="eliminarCliente(cliente.id)">Eliminar</button>
+                                    <td style="display: flex; gap: 6px;">
+                                        <button type="button" @click="editarCliente(cliente)">Editar</button>
+                                        <a :href="'historial.html?clienteId=' + cliente.id" class="boton-enlace">Historial</a>
                                     </td>
                                 </tr>
                             </template>

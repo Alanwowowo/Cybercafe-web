@@ -1,16 +1,18 @@
 document.addEventListener('alpine:init', () => {
-  Alpine.data('gestionClientesSesiones', (usarSesionesApi = false) => ({
+  Alpine.data('gestionClientesSesiones', (modo = false) => ({
     clientes: [],
     cargandoClientes: true,
     guardandoCliente: false,
     computadores: [],
     historial: [],
+    cargandoHistorial: false,
     sesionesActivas: [],
     cargandoSesionesUso: true,
     guardandoSesionUso: false,
     precioHora: 1500,
 
-    clienteForm: { id: '', nombre: '', correo: '' },
+    // En clienteForm guardamos mongoId (para editar en API) y rut (lo que ve el usuario)
+    clienteForm: { mongoId: '', rut: '', nombre: '', correo: '' },
     posicionEdicion: -1,
     busquedaCliente: '',
     ordenCliente: 'nombre-asc',
@@ -27,160 +29,70 @@ document.addEventListener('alpine:init', () => {
     mensajeError: '',
     mensajeExito: '',
 
-    init() {
-      this.cargarConfiguracionChris();
-      if (usarSesionesApi) {
-        const equipoIdMapa = new URLSearchParams(window.location.search).get("equipo");
-        this.cargarSesionesDesdeApi(equipoIdMapa);
+    async init() {
+      // Si se llama desde sesion.html (modo === true o 'sesiones')
+      if (modo === true || modo === 'sesiones') {
+        const equipoIdMapa = new URLSearchParams(window.location.search).get('equipo');
+        await this.cargarTarifaActual();
+        await this.cargarSesionesDesdeApi(equipoIdMapa);
         return;
       }
-      this.cargarComputadoresAlan();
-      this.cargarClientes();
-      this.cargarSesionesActivas();
-      this.sincronizarComputadoresConSesiones();
-      this.cargarComputadoresAlan();
-      this.cargarHistorial();
-    },
 
-    cargarConfiguracionChris() {
-      const config = JSON.parse(localStorage.getItem('cybernet_configuracion'));
-      if (config && config.precioHora) {
-        this.precioHora = Number(config.precioHora);
-      }
-    },
-
-    cargarComputadoresAlan() {
-      const equipos = JSON.parse(localStorage.getItem('cybernet_computadores'));
-      if (Array.isArray(equipos)) {
-        this.computadores = equipos.filter(e => e.estado === 'disponible');
-      } else {
-        const equiposIniciales = [
-          {
-            id: 1,
-            nombre: 'PC 01',
-            estado: 'disponible',
-            ubicacion: 'Sala principal'
-          },
-          {
-            id: 2,
-            nombre: 'PC 02',
-            estado: 'disponible',
-            ubicacion: 'Sala principal'
-          },
-          {
-            id: 3,
-            nombre: 'PC 03',
-            estado: 'disponible',
-            ubicacion: 'Sala principal'
-          },
-          {
-            id: 4,
-            nombre: 'PC 04',
-            estado: 'fuera-servicio',
-            ubicacion: 'Sala secundaria'
-          },
-          {
-            id: 5,
-            nombre: 'PC 05',
-            estado: 'disponible',
-            ubicacion: 'Sala secundaria'
-          },
-          {
-            id: 6,
-            nombre: 'PC 06',
-            estado: 'disponible',
-            ubicacion: 'Sala secundaria'
-          }
-        ];
-
-        localStorage.setItem(
-          'cybernet_computadores',
-          JSON.stringify(equiposIniciales)
-        );
-
-        this.computadores = equiposIniciales.filter(
-          equipo => equipo.estado === 'disponible'
-        );
-      }
-    },
-
-    sincronizarComputadoresConSesiones() {
-      const equipos = JSON.parse(
-        localStorage.getItem('cybernet_computadores')
-      ) || [];
-
-      let huboCambios = false;
-
-      this.sesionesActivas.forEach(sesion => {
-        const equipo = equipos.find(computador =>
-          sesion.computadorId !== undefined
-            ? String(computador.id) === String(sesion.computadorId)
-            : computador.nombre === sesion.computador
-        );
-
-        if (equipo && equipo.estado !== 'ocupado') {
-          equipo.estado = 'ocupado';
-          huboCambios = true;
+      // Si se llama desde historial.html (modo === 'historial')
+      if (modo === 'historial') {
+        const clienteUrl = new URLSearchParams(window.location.search).get('clienteId');
+        if (clienteUrl) {
+          this.filtroClienteHistorial = clienteUrl;
         }
-      });
-
-      if (huboCambios) {
-        localStorage.setItem(
-          'cybernet_computadores',
-          JSON.stringify(equipos)
-        );
+        await this.cargarDatosParaHistorial();
+        return;
       }
+
+      // Por defecto: gestion-clientes.html
+      await this.cargarClientes();
+      await this.cargarSesionesActivasSoloIds();
     },
 
-    actualizarEstadoComputador(id, nombre, nuevoEstado) {
-      const equipos = JSON.parse(
-        localStorage.getItem('cybernet_computadores')
-      ) || [];
-
-      const equipo = equipos.find(computador =>
-        id !== undefined && id !== null
-          ? String(computador.id) === String(id)
-          : computador.nombre === nombre
-      );
-
-      if (!equipo) {
-        return false;
+    async cargarTarifaActual() {
+      try {
+        const sesion = await window.sesionCyberNetLista;
+        if (!sesion) return;
+        const data = await sesion.obtenerTarifa();
+        if (data && data.tarifaHora) {
+          this.precioHora = Number(data.tarifaHora);
+        }
+      } catch {
+        // Si falla, mantiene 1500 por defecto
       }
-
-      equipo.estado = nuevoEstado;
-
-      localStorage.setItem(
-        'cybernet_computadores',
-        JSON.stringify(equipos)
-      );
-
-      this.computadores = equipos.filter(
-        computador => computador.estado === 'disponible'
-      );
-
-      return true;
     },
 
     async cargarClientes() {
-        try {
-            const sesion = await window.sesionCyberNetLista;
-            if (!sesion) throw new Error('Recarga la página para verificar tu sesión.');
+      this.cargandoClientes = true;
+      try {
+        const sesion = await window.sesionCyberNetLista;
+        if (!sesion) throw new Error('Recarga la página para verificar tu sesión.');
 
-            const clientes = await sesion.listarClientes();
-            this.clientes = clientes.map(cliente => ({
-                ...cliente,
-                mongoId: cliente.id,
-                id: cliente.rut,
-            }));
-        } catch (error) {
-            this.mensajeError = error.message || 'No se pudo cargar el listado de clientes.';
-        } finally {
-            this.cargandoClientes = false;
-        }
+        const lista = await sesion.listarClientes();
+        this.clientes = lista.map(cliente => ({
+          ...cliente,
+          mongoId: cliente.id,
+          id: cliente.rut, // mantenemos id = rut para no romper ordenamientos existentes
+        }));
+      } catch (error) {
+        this.mensajeError = error.message || 'No se pudo cargar el listado de clientes.';
+      } finally {
+        this.cargandoClientes = false;
+      }
     },
 
-    guardarClientes() {
-      localStorage.setItem('cybernet_clientes', JSON.stringify(this.clientes));
+    async cargarSesionesActivasSoloIds() {
+      try {
+        const sesion = await window.sesionCyberNetLista;
+        if (!sesion) return;
+        this.sesionesActivas = await sesion.listarSesionesUsoActivas();
+      } catch {
+        this.sesionesActivas = [];
+      }
     },
 
     async cargarSesionesDesdeApi(equipoIdMapa = null) {
@@ -203,10 +115,8 @@ document.addEventListener('alpine:init', () => {
           id: activa.id,
           clienteId: activa.clienteId,
           computadorId: activa.equipoId,
-          cliente: this.clientes.find(cliente => cliente.mongoId === activa.clienteId)?.nombre
-            ?? 'Cliente no encontrado',
-          computador: equipos.find(equipo => equipo.id === activa.equipoId)?.nombre
-            ?? 'Equipo no encontrado',
+          cliente: this.clientes.find(c => c.mongoId === activa.clienteId)?.nombre ?? 'Cliente no encontrado',
+          computador: equipos.find(e => e.id === activa.equipoId)?.nombre ?? 'Equipo no encontrado',
           horaInicio: new Date(activa.inicio).getTime(),
           horaInicioTexto: new Date(activa.inicio).toLocaleTimeString('es-CL', {
             hour: '2-digit',
@@ -214,15 +124,16 @@ document.addEventListener('alpine:init', () => {
           }),
           costosAdicionales: 0
         }));
-        if (this.computadores.some(equipo => equipo.id === equipoIdMapa)) {
-            this.selectComputador = equipoIdMapa;
+
+        if (equipoIdMapa && this.computadores.some(equipo => equipo.id === equipoIdMapa)) {
+          this.selectComputador = equipoIdMapa;
         }
 
-        if (this.sesionesActivas.some(sesion => sesion.computadorId === equipoIdMapa)) {
-            this.$nextTick(() => {
-                document.getElementById("sesion-equipo-" + equipoIdMapa)
-                    ?.scrollIntoView({ block: "center" });
-            });
+        if (equipoIdMapa && this.sesionesActivas.some(s => s.computadorId === equipoIdMapa)) {
+          this.$nextTick(() => {
+            document.getElementById('sesion-equipo-' + equipoIdMapa)
+              ?.scrollIntoView({ block: 'center' });
+          });
         }
       } catch (error) {
         this.mensajeError = error.message || 'No se pudieron cargar las sesiones activas.';
@@ -231,156 +142,175 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
-    cargarSesionesActivas() {
-      const guardadas = localStorage.getItem('cybernet_sesiones_activas');
-      if (guardadas) {
-        this.sesionesActivas = JSON.parse(guardadas);
-      } else {
-        this.sesionesActivas = [];
+    async cargarDatosParaHistorial() {
+      this.cargandoHistorial = true;
+      this.mensajeError = '';
+
+      try {
+        const sesion = await window.sesionCyberNetLista;
+        if (!sesion) throw new Error('Recarga la página para verificar tu sesión.');
+
+        // Cargamos clientes y equipos para llenar los selectores de filtro
+        const [listaClientes, listaEquipos] = await Promise.all([
+          sesion.listarClientes(),
+          sesion.listarEquipos({ paraMapa: true })
+        ]);
+
+        this.clientes = listaClientes.map(c => ({ ...c, mongoId: c.id }));
+        this.computadores = listaEquipos;
+
+        await this.cargarHistorialDesdeApi();
+      } catch (error) {
+        this.mensajeError = error.message || 'No se pudo cargar el historial.';
+      } finally {
+        this.cargandoHistorial = false;
       }
     },
 
-    guardarSesionesActivas() {
-      localStorage.setItem('cybernet_sesiones_activas', JSON.stringify(this.sesionesActivas));
-    },
+    async cargarHistorialDesdeApi() {
+      this.cargandoHistorial = true;
+      this.mensajeError = '';
 
-    cargarHistorial() {
-      const guardados = localStorage.getItem('cybernet_historial');
-      if (guardados) {
-        this.historial = JSON.parse(guardados);
-      } else {
-        this.historial = [
-          { cliente: 'Jorge Gonzalez', computador: 'PC 01', fecha: '2024-04-15', duracion: '300 min', monto: 10000 },
-          { cliente: 'Pablo Paez', computador: 'PC 06', fecha: '2021-08-29', duracion: '67 min', monto: 2500 }
-        ];
-        this.guardarHistorial();
+      try {
+        const sesion = await window.sesionCyberNetLista;
+        if (!sesion) throw new Error('Recarga la página para verificar tu sesión.');
+
+        const cerradas = await sesion.listarSesionesUsoCerradas({
+          clienteId: this.filtroClienteHistorial,
+          equipoId: this.filtroEquipoHistorial,
+          fecha: this.filtroFechaHistorial,
+        });
+
+        this.historial = cerradas.map(item => ({
+          id: item.id,
+          clienteId: item.clienteId,
+          cliente: item.clienteNombre,
+          equipoId: item.equipoId,
+          computador: item.equipoNombre,
+          fecha: item.fin ? new Date(item.fin).toISOString().split('T')[0] : '',
+          fechaTexto: item.fin
+            ? new Date(item.fin).toLocaleString('es-CL', {
+                dateStyle: 'short',
+                timeStyle: 'short'
+              })
+            : '-',
+          duracion: item.duracionMinutos + ' min',
+          tarifaHora: item.tarifaHora,
+          extras: item.costosAdicionales ?? 0,
+          monto: item.monto,
+        }));
+      } catch (error) {
+        this.mensajeError = error.message || 'Error al filtrar el historial.';
+      } finally {
+        this.cargandoHistorial = false;
       }
     },
 
-    guardarHistorial() {
-      localStorage.setItem('cybernet_historial', JSON.stringify(this.historial));
+    limpiarFiltrosHistorial() {
+      this.filtroClienteHistorial = '';
+      this.filtroEquipoHistorial = '';
+      this.filtroFechaHistorial = '';
+      this.cargarHistorialDesdeApi();
     },
 
+    // Sirve tanto para CREAR (posicionEdicion === -1) como para EDITAR (posicionEdicion !== -1)
     async guardarCliente() {
-        if (this.cargandoClientes || this.guardandoCliente || this.posicionEdicion !== -1) return;
+      if (this.cargandoClientes || this.guardandoCliente) return;
 
-        this.mensajeError = '';
-        this.mensajeExito = '';
+      this.mensajeError = '';
+      this.mensajeExito = '';
 
-        const rut = this.clienteForm.id.trim();
-        const nombre = this.clienteForm.nombre.trim();
-        const correo = this.clienteForm.correo.trim();
+      const rut = (this.clienteForm.rut || '').trim();
+      const nombre = (this.clienteForm.nombre || '').trim();
+      const correo = (this.clienteForm.correo || '').trim();
 
-        if (!rut || !nombre || !correo) {
-            this.mensajeError = 'Todos los campos son obligatorios.';
-            return;
+      if (!rut || !nombre || !correo) {
+        this.mensajeError = 'Todos los campos son obligatorios.';
+        return;
+      }
+
+      const rutRegex = /^(?:\d{1,2}\.\d{3}\.\d{3}|\d{7,8})-[0-9kK]$/;
+      if (!rutRegex.test(rut)) {
+        this.mensajeError = 'Ingrese un RUT con formato válido (Ej: 12345678-9 o 12.345.678-K).';
+        return;
+      }
+
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(correo)) {
+        this.mensajeError = 'Ingrese un correo electrónico válido.';
+        return;
+      }
+
+      this.guardandoCliente = true;
+      try {
+        const sesion = await window.sesionCyberNetLista;
+        if (!sesion) throw new Error('Recarga la página para verificar tu sesión.');
+
+        if (this.posicionEdicion === -1) {
+          // MODO CREAR
+          const nuevo = await sesion.crearCliente({ rut, nombre, correo });
+          this.clientes.push({
+            ...nuevo,
+            mongoId: nuevo.id,
+            id: nuevo.rut,
+          });
+          this.mensajeExito = 'Cliente registrado correctamente.';
+        } else {
+          // MODO EDITAR
+          const actualizado = await sesion.editarCliente(this.clienteForm.mongoId, {
+            rut,
+            nombre,
+            correo,
+          });
+
+          this.clientes[this.posicionEdicion] = {
+            ...actualizado,
+            mongoId: actualizado.id,
+            id: actualizado.rut,
+          };
+          this.mensajeExito = 'Cliente actualizado correctamente.';
         }
 
-        const rutRegex = /^(?:\d{1,2}\.\d{3}\.\d{3}|\d{7,8})-[0-9kK]$/;
-        if (!rutRegex.test(rut)) {
-            this.mensajeError = 'Ingrese un RUT con formato válido (Ej: 12345678-9 o 12.345.678-K).';
-            return;
-        }
-
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(correo)) {
-            this.mensajeError = 'Ingrese un correo electrónico válido.';
-            return;
-        }
-
-        this.guardandoCliente = true;
-        try {
-            const sesion = await window.sesionCyberNetLista;
-            if (!sesion) throw new Error('Recarga la página para verificar tu sesión.');
-
-            const cliente = await sesion.crearCliente({ rut, nombre, correo });
-            this.clientes.push({
-                ...cliente,
-                mongoId: cliente.id,
-                id: cliente.rut,
-            });
-
-            this.limpiarFormCliente();
-            this.mensajeExito = 'Cliente registrado correctamente.';
-        } catch (error) {
-            this.mensajeError = error.message || 'No se pudo registrar el cliente.';
-        } finally {
-            this.guardandoCliente = false;
-        }
+        this.limpiarFormCliente();
+      } catch (error) {
+        this.mensajeError = error.message || 'No se pudo guardar el cliente.';
+      } finally {
+        this.guardandoCliente = false;
+      }
     },
 
     clienteTieneSesionActiva(cliente) {
-        return this.sesionesActivas.some(sesion => {
-            const coincideId =
-                sesion.clienteId !== undefined &&
-                String(sesion.clienteId) === String(cliente.id);
-
-            const coincideNombreAnterior =
-                sesion.clienteId === undefined &&
-                sesion.cliente === cliente.nombre;
-
-            return coincideId || coincideNombreAnterior;
-        });
+      return this.sesionesActivas.some(sesion =>
+        String(sesion.clienteId) === String(cliente.mongoId)
+      );
     },
 
     editarCliente(cliente) {
-        this.mensajeError = '';
-        this.mensajeExito = '';
+      this.mensajeError = '';
+      this.mensajeExito = '';
 
-        if (this.clienteTieneSesionActiva(cliente)) {
-            alert(
-                'No puedes editar este cliente ' +
-                'mientras tenga una sesión activa.'
-            );
-            return;
-        }
+      if (this.clienteTieneSesionActiva(cliente)) {
+        this.mensajeError = 'No puedes editar este cliente mientras tenga una sesión activa.';
+        return;
+      }
 
-        this.posicionEdicion = this.clientes.findIndex(
-            clienteGuardado =>
-                String(clienteGuardado.id) === String(cliente.id)
-        );
+      this.posicionEdicion = this.clientes.findIndex(
+        c => String(c.mongoId) === String(cliente.mongoId)
+      );
 
-        if (this.posicionEdicion !== -1) {
-            this.clienteForm = {
-                ...this.clientes[this.posicionEdicion]
-            };
-        }
-    },
-
-    eliminarCliente(id) {
-        const cliente = this.clientes.find(
-            cliente => String(cliente.id) === String(id)
-        );
-
-        if (!cliente) {
-            return;
-        }
-
-        if (this.clienteTieneSesionActiva(cliente)) {
-            alert(
-                'No puedes eliminar este cliente ' +
-                'mientras tenga una sesión activa.'
-            );
-            return;
-        }
-
-        if (confirm('¿Deseas eliminar este cliente?')) {
-            this.clientes = this.clientes.filter(
-                cliente => String(cliente.id) !== String(id)
-            );
-
-            this.guardarClientes();
-
-            if (String(this.clienteForm.id) === String(id)) {
-                this.limpiarFormCliente();
-            }
-
-            this.mensajeExito = 'Cliente eliminado correctamente.';
-        }
+      if (this.posicionEdicion !== -1) {
+        const seleccionado = this.clientes[this.posicionEdicion];
+        this.clienteForm = {
+          mongoId: seleccionado.mongoId,
+          rut: seleccionado.rut,
+          nombre: seleccionado.nombre,
+          correo: seleccionado.correo,
+        };
+      }
     },
 
     limpiarFormCliente() {
-      this.clienteForm = { id: '', nombre: '', correo: '' };
+      this.clienteForm = { mongoId: '', rut: '', nombre: '', correo: '' };
       this.posicionEdicion = -1;
     },
 
@@ -390,7 +320,7 @@ document.addEventListener('alpine:init', () => {
 
       if (texto !== '') {
         resultado = resultado.filter(c =>
-          c.id.toLowerCase().includes(texto) ||
+          c.rut.toLowerCase().includes(texto) ||
           c.nombre.toLowerCase().includes(texto) ||
           c.correo.toLowerCase().includes(texto)
         );
@@ -399,8 +329,8 @@ document.addEventListener('alpine:init', () => {
       resultado.sort((a, b) => {
         if (this.ordenCliente === 'nombre-asc') return a.nombre.localeCompare(b.nombre);
         if (this.ordenCliente === 'nombre-desc') return b.nombre.localeCompare(a.nombre);
-        if (this.ordenCliente === 'id-asc') return a.id.localeCompare(b.id);
-        if (this.ordenCliente === 'id-desc') return b.id.localeCompare(a.id);
+        if (this.ordenCliente === 'rut-asc') return a.rut.localeCompare(b.rut);
+        if (this.ordenCliente === 'rut-desc') return b.rut.localeCompare(a.rut);
         return 0;
       });
 
@@ -437,93 +367,6 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
-    iniciarSesion() {
-      if (!this.selectCliente || !this.selectComputador) {
-        alert('Selecciona un cliente y un computador.');
-        return;
-      }
-
-      const clienteSeleccionado = this.clientes.find(
-          cliente =>
-              String(cliente.id) === String(this.selectCliente)
-      );
-
-      if (!clienteSeleccionado) {
-          alert('El cliente seleccionado ya no existe.');
-          this.selectCliente = '';
-          return;
-      }
-
-      const equiposGuardados = JSON.parse(
-        localStorage.getItem('cybernet_computadores')
-      ) || [];
-
-      const equipoSeleccionado = equiposGuardados.find(
-        equipo => equipo.nombre === this.selectComputador
-      );
-
-      if (
-        !equipoSeleccionado ||
-        equipoSeleccionado.estado !== 'disponible'
-      ) {
-        alert('El computador seleccionado ya no está disponible.');
-        this.selectComputador = '';
-        this.cargarComputadoresAlan();
-        return;
-      }
-
-      const equipoOcupado = this.sesionesActivas.some(
-        sesion =>
-          String(sesion.computadorId) ===
-            String(equipoSeleccionado.id) ||
-          sesion.computador === equipoSeleccionado.nombre
-      );
-
-      if (equipoOcupado) {
-        alert('Este computador ya tiene una sesión activa.');
-        this.selectComputador = '';
-        this.cargarComputadoresAlan();
-        return;
-      }
-
-      const ahora = new Date();
-      const anio = ahora.getFullYear();
-      const mes = String(ahora.getMonth() + 1).padStart(2, '0');
-      const dia = String(ahora.getDate()).padStart(2, '0');
-
-      const nuevaSesion = {
-        id: Date.now(),
-        clienteId: clienteSeleccionado.id,
-        cliente: clienteSeleccionado.nombre,
-        computadorId: equipoSeleccionado.id,
-        computador: equipoSeleccionado.nombre,
-        horaInicio: ahora.getTime(),
-        horaInicioTexto:
-          String(ahora.getHours()).padStart(2, '0') +
-          ':' +
-          String(ahora.getMinutes()).padStart(2, '0'),
-        fecha: `${anio}-${mes}-${dia}`,
-        costosAdicionales: 0
-      };
-
-      this.sesionesActivas.push(nuevaSesion);
-      this.guardarSesionesActivas();
-
-      this.actualizarEstadoComputador(
-        equipoSeleccionado.id,
-        equipoSeleccionado.nombre,
-        'ocupado'
-      );
-
-      alert(
-        `Sesión iniciada para ${nuevaSesion.cliente} ` +
-        `en ${nuevaSesion.computador}`
-      );
-
-      this.selectCliente = '';
-      this.selectComputador = '';
-    },
-
     async finalizarSesionDesdeApi(activa) {
       if (!activa || this.guardandoSesionUso || this.cargandoSesionesUso) return;
 
@@ -556,70 +399,8 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
-    finalizarSesion(sesionAProcesar) {
-      let sesion = sesionAProcesar;
-      if (!sesion && this.sesionesActivas.length > 0) {
-        sesion = this.sesionesActivas[0];
-      }
-
-      if (!sesion) {
-        alert('No hay ninguna sesión activa para finalizar.');
-        return;
-      }
-
-      if (!confirm(`¿Deseas finalizar la sesión de ${sesion.cliente}?`)) {
-        return;
-      }
-
-      const horaTermino = new Date().getTime();
-      let duracion = Math.ceil((horaTermino - sesion.horaInicio) / 60000);
-      if (duracion < 1) duracion = 1;
-
-      const tarifaPorMinuto = this.precioHora / 60;
-      const costoTiempo = Math.round(duracion * tarifaPorMinuto);
-      const extras = Number(sesion.costosAdicionales) || 0;
-      const montoFinal = costoTiempo + extras;
-
-      const registroHistorial = {
-        cliente: sesion.cliente,
-        computador: sesion.computador,
-        fecha: sesion.fecha,
-        duracion: duracion + ' min',
-        monto: montoFinal
-      };
-
-      this.historial.push(registroHistorial);
-      this.guardarHistorial();
-
-      this.sesionesActivas = this.sesionesActivas.filter(s => s.id !== sesion.id);
-      this.guardarSesionesActivas();
-
-      this.actualizarEstadoComputador(
-        sesion.computadorId,
-        sesion.computador,
-        'disponible'
-      );
-
-      alert('Sesión finalizada y guardada en el historial.');
-    },
-
     get historialFiltrado() {
       let resultado = [...this.historial];
-      const clienteBuscado = this.filtroClienteHistorial.toLowerCase().trim();
-      const equipoBuscado = this.filtroEquipoHistorial.toLowerCase().trim();
-      const fechaBuscada = this.filtroFechaHistorial;
-
-      if (clienteBuscado) {
-        resultado = resultado.filter(s => s.cliente.toLowerCase().includes(clienteBuscado));
-      }
-
-      if (equipoBuscado) {
-        resultado = resultado.filter(s => s.computador.toLowerCase().includes(equipoBuscado));
-      }
-
-      if (fechaBuscada) {
-        resultado = resultado.filter(s => s.fecha === fechaBuscada);
-      }
 
       resultado.sort((a, b) => {
         if (this.ordenHistorial === 'fecha-desc') return b.fecha.localeCompare(a.fecha);

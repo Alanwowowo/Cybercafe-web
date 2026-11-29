@@ -56,3 +56,25 @@ export function buscarSesionesUsoActivas() {
         { projection: { clienteId: 1, equipoId: 1, estado: 1, inicio: 1 } }
     ).sort({ inicio: 1, _id: 1 }).toArray();
 }
+
+export function buscarSesionesUsoCerradas(filtros = {}) {
+    const consulta = { estado: "cerrada" };
+
+    if (filtros.clienteId && ObjectId.isValid(filtros.clienteId)) {
+        consulta.clienteId = new ObjectId(filtros.clienteId);
+    }
+
+    if (filtros.equipoId && ObjectId.isValid(filtros.equipoId)) {
+        consulta.equipoId = new ObjectId(filtros.equipoId);
+    }
+
+    if (filtros.fecha) {
+        const inicioDia = new Date(`${filtros.fecha}T00:00:00.000Z`);
+        const finDia = new Date(`${filtros.fecha}T23:59:59.999Z`);
+        consulta.fin = { $gte: inicioDia, $lte: finDia };
+    }
+
+    return sesionesUso.find(consulta)
+        .sort({ fin: -1, _id: -1 })
+        .toArray();
+}

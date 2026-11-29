@@ -1,4 +1,9 @@
-import { abrirSesionUso, cerrarSesionUso, listarSesionesUsoActivas } from "../services/sesiones-uso.service.js";
+import {
+    abrirSesionUso,
+    cerrarSesionUso,
+    listarSesionesUsoActivas,
+    listarSesionesUsoCerradas,
+} from "../services/sesiones-uso.service.js";
 
 export async function crearSesionUso(req, res) {
     if (!["administrador", "encargado"].includes(req.usuario?.rol)) {
@@ -54,4 +59,18 @@ export async function obtenerSesionesUsoActivas(req, res) {
     }
 
     return res.json(await listarSesionesUsoActivas());
+}
+
+export async function obtenerSesionesUsoCerradas(req, res) {
+    if (!["administrador", "encargado"].includes(req.usuario?.rol)) {
+        return res.status(403).json({ mensaje: "No tienes permiso para ver el historial." });
+    }
+
+    const filtros = {
+        clienteId: req.query.clienteId,
+        equipoId: req.query.equipoId,
+        fecha: req.query.fecha,
+    };
+
+    return res.json(await listarSesionesUsoCerradas(filtros));
 }
