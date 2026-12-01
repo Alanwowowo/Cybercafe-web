@@ -3,22 +3,48 @@ import { ObjectId } from "mongodb";
 
 const sesionesUso = baseDatos.collection("sesiones_uso");
 
-function rangoDiaEnZonaHoraria(fechaStr, timeZone = "America/Santiago") {
-    const [anio, mes, dia] = fechaStr.split("-").map(Number);
-    const referenciaUtc = new Date(Date.UTC(anio, mes - 1, dia, 12, 0, 0));
+function obtenerOffsetMsEnZona(fechaUtc, timeZone) {
     const partes = new Intl.DateTimeFormat("en-US", {
         timeZone,
         timeZoneName: "longOffset",
-    }).formatToParts(referenciaUtc);
+    }).formatToParts(fechaUtc);
 
-    const gmtTexto = partes.find(p => p.type === "timeZoneName")?.value || "GMT-03:00";
-    const match = gmtTexto.match(/GMT([+-]\d{2}:\d{2})/);
-    const offset = match ? match[1] : "-03:00";
+    const gmtTexto = partes.find(p => p.type === "timeZoneName")?.value || "GMT+00:00";
+    if (gmtTexto === "GMT") return 0;
 
-    const inicioDia = new Date(`${fechaStr}T00:00:00.000${offset}`);
-    const finDia = new Date(`${fechaStr}T23:59:59.999${offset}`);
+    const match = gmtTexto.match(/GMT([+-])(\d{2}):(\d{2})/);
+    if (!match) return 0;
 
-    return { inicioDia, finDia };
+    const signo = match[1] === "-" ? -1 : 1;
+    const horas = Number(match[2]);
+    const minutos = Number(match[3]);
+    return signo * (horas * 60 + minutos) * 60 * 1000;
+}
+
+function inicioDeDiaUtcEnZona(anio, mes, dia, timeZone) {
+    const medianocheNominalUtc = Date.UTC(anio, mes - 1, dia, 0, 0, 0, 0);
+    let offset = obtenerOffsetMsEnZona(new Date(medianocheNominalUtc), timeZone);
+    let instanteUtc = medianocheNominalUtc - offset;
+    const offsetExacto = obtenerOffsetMsEnZona(new Date(instanteUtc), timeZone);
+    if (offsetExacto !== offset) {
+        instanteUtc = medianocheNominalUtc - offsetExacto;
+    }
+    return new Date(instanteUtc);
+}
+
+function rangoDiaEnZonaHoraria(fechaStr, timeZone = "America/Santiago") {
+    const [anio, mes, dia] = fechaStr.split("-").map(Number);
+    const inicioDia = inicioDeDiaUtcEnZona(anio, mes, dia, timeZone);
+
+    const siguiente = new Date(Date.UTC(anio, mes - 1, dia + 1));
+    const inicioDiaSiguiente = inicioDeDiaUtcEnZona(
+        siguiente.getUTCFullYear(),
+        siguiente.getUTCMonth() + 1,
+        siguiente.getUTCDate(),
+        timeZone
+    );
+
+    return { inicioDia, inicioDiaSiguiente };
 }
 
 export function prepararSesionesUso() {
@@ -87,8 +113,8 @@ export function buscarSesionesUsoCerradas(filtros = {}) {
     }
 
     if (filtros.fecha) {
-        const { inicioDia, finDia } = rangoDiaEnZonaHoraria(filtros.fecha, "America/Santiago");
-        consulta.fin = { $gte: inicioDia, $lte: finDia };
+        const { inicioDia, inicioDiaSiguiente } = rangoDiaEnZonaHoraria(filtros.fecha, "America/Santiago");
+        consulta.fin = { $gte: inicioDia, $lt: inicioDiaSiguiente };
     }
 
     return sesionesUso.find(consulta)
