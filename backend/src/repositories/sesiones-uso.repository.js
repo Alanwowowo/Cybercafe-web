@@ -21,14 +21,42 @@ function obtenerOffsetMsEnZona(fechaUtc, timeZone) {
     return signo * (horas * 60 + minutos) * 60 * 1000;
 }
 
+function obtenerFechaLocalEnZona(fechaUtc, timeZone) {
+    const partes = new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).formatToParts(fechaUtc);
+
+    const anio = partes.find(p => p.type === "year")?.value;
+    const mes = partes.find(p => p.type === "month")?.value;
+    const dia = partes.find(p => p.type === "day")?.value;
+    return `${anio}-${mes}-${dia}`;
+}
+
 function inicioDeDiaUtcEnZona(anio, mes, dia, timeZone) {
+    const fechaObjetivo = `${String(anio).padStart(4, "0")}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
     const medianocheNominalUtc = Date.UTC(anio, mes - 1, dia, 0, 0, 0, 0);
-    let offset = obtenerOffsetMsEnZona(new Date(medianocheNominalUtc), timeZone);
-    let instanteUtc = medianocheNominalUtc - offset;
-    const offsetExacto = obtenerOffsetMsEnZona(new Date(instanteUtc), timeZone);
-    if (offsetExacto !== offset) {
-        instanteUtc = medianocheNominalUtc - offsetExacto;
+
+    // Estimación inicial usando el offset en 00:00 UTC
+    const offsetInicial = obtenerOffsetMsEnZona(new Date(medianocheNominalUtc), timeZone);
+    let instanteUtc = medianocheNominalUtc - offsetInicial;
+
+    // Si en ese instante la fecha local no coincide con el día objetivo (por salto de reloj hacia adelante o atrás),
+    // recalculamos con el offset real de ese instante.
+    if (obtenerFechaLocalEnZona(new Date(instanteUtc), timeZone) !== fechaObjetivo) {
+        const offsetReal = obtenerOffsetMsEnZona(new Date(instanteUtc), timeZone);
+        instanteUtc = medianocheNominalUtc - offsetReal;
     }
+
+    // Verificación de borde: si 1 ms antes ya pertenecía al día objetivo (cambio al retrasar reloj a medianoche),
+    // retrocedemos el instante al inicio real de la primera ocurrencia del día.
+    while (obtenerFechaLocalEnZona(new Date(instanteUtc - 1), timeZone) === fechaObjetivo) {
+        const offsetAnterior = obtenerOffsetMsEnZona(new Date(instanteUtc - 1), timeZone);
+        instanteUtc = medianocheNominalUtc - offsetAnterior;
+    }
+
     return new Date(instanteUtc);
 }
 
