@@ -3,6 +3,24 @@ import { ObjectId } from "mongodb";
 
 const sesionesUso = baseDatos.collection("sesiones_uso");
 
+function rangoDiaEnZonaHoraria(fechaStr, timeZone = "America/Santiago") {
+    const [anio, mes, dia] = fechaStr.split("-").map(Number);
+    const referenciaUtc = new Date(Date.UTC(anio, mes - 1, dia, 12, 0, 0));
+    const partes = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        timeZoneName: "longOffset",
+    }).formatToParts(referenciaUtc);
+
+    const gmtTexto = partes.find(p => p.type === "timeZoneName")?.value || "GMT-03:00";
+    const match = gmtTexto.match(/GMT([+-]\d{2}:\d{2})/);
+    const offset = match ? match[1] : "-03:00";
+
+    const inicioDia = new Date(`${fechaStr}T00:00:00.000${offset}`);
+    const finDia = new Date(`${fechaStr}T23:59:59.999${offset}`);
+
+    return { inicioDia, finDia };
+}
+
 export function prepararSesionesUso() {
     return sesionesUso.createIndex(
         { equipoId: 1 },
@@ -69,8 +87,7 @@ export function buscarSesionesUsoCerradas(filtros = {}) {
     }
 
     if (filtros.fecha) {
-        const inicioDia = new Date(`${filtros.fecha}T00:00:00.000Z`);
-        const finDia = new Date(`${filtros.fecha}T23:59:59.999Z`);
+        const { inicioDia, finDia } = rangoDiaEnZonaHoraria(filtros.fecha, "America/Santiago");
         consulta.fin = { $gte: inicioDia, $lte: finDia };
     }
 

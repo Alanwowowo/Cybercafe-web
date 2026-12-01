@@ -119,7 +119,7 @@
                                     <td x-text="cliente.correo"></td>
                                     <td style="display: flex; gap: 6px;">
                                         <button type="button" @click="editarCliente(cliente)">Editar</button>
-                                        <a :href="'historial.html?clienteId=' + cliente.id" class="boton-enlace">Historial</a>
+                                        <a :href="'historial.html?clienteId=' + cliente.mongoId" class="boton-enlace">Historial</a>
                                     </td>
                                 </tr>
                             </template>

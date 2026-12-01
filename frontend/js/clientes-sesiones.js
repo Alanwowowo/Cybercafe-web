@@ -119,6 +119,7 @@ document.addEventListener('alpine:init', () => {
           computador: equipos.find(e => e.id === activa.equipoId)?.nombre ?? 'Equipo no encontrado',
           horaInicio: new Date(activa.inicio).getTime(),
           horaInicioTexto: new Date(activa.inicio).toLocaleTimeString('es-CL', {
+            timeZone: 'America/Santiago',
             hour: '2-digit',
             minute: '2-digit'
           }),
@@ -181,24 +182,28 @@ document.addEventListener('alpine:init', () => {
           fecha: this.filtroFechaHistorial,
         });
 
-        this.historial = cerradas.map(item => ({
-          id: item.id,
-          clienteId: item.clienteId,
-          cliente: item.clienteNombre,
-          equipoId: item.equipoId,
-          computador: item.equipoNombre,
-          fecha: item.fin ? new Date(item.fin).toISOString().split('T')[0] : '',
-          fechaTexto: item.fin
-            ? new Date(item.fin).toLocaleString('es-CL', {
-                dateStyle: 'short',
-                timeStyle: 'short'
-              })
-            : '-',
-          duracion: item.duracionMinutos + ' min',
-          tarifaHora: item.tarifaHora,
-          extras: item.costosAdicionales ?? 0,
-          monto: item.monto,
-        }));
+        this.historial = cerradas.map(item => {
+          const fechaObj = item.fin ? new Date(item.fin) : null;
+          return {
+            id: item.id,
+            clienteId: item.clienteId,
+            cliente: item.clienteNombre,
+            equipoId: item.equipoId,
+            computador: item.equipoNombre,
+            fechaMs: fechaObj ? fechaObj.getTime() : 0,
+            fechaTexto: fechaObj
+              ? fechaObj.toLocaleString('es-CL', {
+                  timeZone: 'America/Santiago',
+                  dateStyle: 'short',
+                  timeStyle: 'short'
+                })
+              : '-',
+            duracion: item.duracionMinutos + ' min',
+            tarifaHora: item.tarifaHora,
+            extras: item.costosAdicionales ?? 0,
+            monto: item.monto,
+          };
+        });
       } catch (error) {
         this.mensajeError = error.message || 'Error al filtrar el historial.';
       } finally {
@@ -403,8 +408,8 @@ document.addEventListener('alpine:init', () => {
       let resultado = [...this.historial];
 
       resultado.sort((a, b) => {
-        if (this.ordenHistorial === 'fecha-desc') return b.fecha.localeCompare(a.fecha);
-        if (this.ordenHistorial === 'fecha-asc') return a.fecha.localeCompare(b.fecha);
+        if (this.ordenHistorial === 'fecha-desc') return b.fechaMs - a.fechaMs;
+        if (this.ordenHistorial === 'fecha-asc') return a.fechaMs - b.fechaMs;
         if (this.ordenHistorial === 'monto-desc') return b.monto - a.monto;
         if (this.ordenHistorial === 'monto-asc') return a.monto - b.monto;
         return 0;
