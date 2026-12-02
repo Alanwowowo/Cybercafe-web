@@ -7,7 +7,7 @@ function actualizarIndicador(elemento, estado, texto) {
 
     elemento.classList.remove("valor-estado", "valor-error");
 
-    if (estado === "cargando" || estado === "pendiente") {
+    if (estado === "cargando")  {
         elemento.classList.add("valor-estado");
         elemento.textContent = texto || "Cargando...";
         return;
@@ -25,6 +25,45 @@ function actualizarIndicador(elemento, estado, texto) {
 function pluralizar(cantidad, singular, plural) {
     return `${cantidad} ${cantidad === 1 ? singular : plural}`;
 }
+
+async function cargarIndicadorSesionesCerradas(elemento, resumir) {
+    if (!elemento) return;
+    actualizarIndicador(elemento, "cargando");
+
+    try {
+        const sesion = await window.sesionCyberNetLista;
+        const cerradas = await sesion.listarSesionesUsoCerradas();
+        actualizarIndicador(elemento, "dato", resumir(cerradas));
+    } catch {
+        actualizarIndicador(elemento, "error");
+    }
+}
+
+function recaudacionDeHoy(cerradas) {
+    const diaEnSantiago = new Intl.DateTimeFormat("es-CL", {
+        timeZone: "America/Santiago",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    });
+
+    const hoy = diaEnSantiago.format(new Date());
+    let total = 0;
+
+    for (const sesion of cerradas) {
+        if (diaEnSantiago.format(new Date(sesion.fin)) === hoy) {
+            total += sesion.monto;
+        }
+    }
+
+    return total.toLocaleString("es-CL", {
+        style: "currency",
+        currency: "CLP",
+    });
+}
+
+
+
 
 // 1. Formulario de inicio de sesión
 const formularioLogin = document.getElementById("form-login");
@@ -97,7 +136,7 @@ async function cargarPanelEncargado() {
 
     actualizarIndicador(totalSesionesActivas, "cargando");
     actualizarIndicador(totalEquiposDisponibles, "cargando");
-    actualizarIndicador(totalRecaudado, "pendiente", "Pendiente");
+    cargarIndicadorSesionesCerradas(totalRecaudado, recaudacionDeHoy);
 
     try {
         const sesion = await window.sesionCyberNetLista;
@@ -155,7 +194,9 @@ async function cargarPanelAdmin() {
     actualizarIndicador(adminSesionesActivas, "cargando");
     actualizarIndicador(totalCuentas, "cargando");
     actualizarIndicador(totalClientes, "cargando");
-    actualizarIndicador(totalHistorial, "pendiente", "Pendiente");
+    cargarIndicadorSesionesCerradas(totalHistorial, cerradas =>
+    pluralizar(cerradas.length, "sesión cerrada", "sesiones cerradas")
+);
 
     try {
         const sesion = await window.sesionCyberNetLista;
