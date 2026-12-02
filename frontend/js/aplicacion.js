@@ -318,6 +318,31 @@ window.sesionCyberNetLista = (async function () {
             return respuesta.json();
         },
 
+        async listarSesionesUsoCerradas({ clienteId = "", equipoId = "", fecha = "" } = {}) {
+            const parametros = new URLSearchParams();
+            if (clienteId) parametros.set("clienteId", clienteId);
+            if (equipoId) parametros.set("equipoId", equipoId);
+            if (fecha) parametros.set("fecha", fecha);
+
+            const query = parametros.toString();
+            const url = query ? "/api/sesiones-uso/cerradas?" + query : "/api/sesiones-uso/cerradas";
+
+            const respuesta = await fetch(url, {
+                headers: { Authorization: "Bearer " + accessToken },
+                cache: "no-store",
+            });
+
+            if (respuesta.status === 401) {
+                throw new Error("Tu acceso venció. Recarga la página e intenta de nuevo.");
+            }
+
+            if (!respuesta.ok) {
+                throw new Error("No se pudo cargar el historial de sesiones.");
+            }
+
+            return respuesta.json();
+        },
+
         async listarClientes() {
             const respuesta = await fetch("/api/clientes", {
                 headers: { Authorization: "Bearer " + accessToken },
@@ -350,6 +375,27 @@ window.sesionCyberNetLista = (async function () {
             if (!respuesta.ok) {
                 const error = await respuesta.json().catch(() => null);
                 throw new Error(error?.mensaje || "No se pudo registrar el cliente.");
+            }
+
+            return respuesta.json();
+        },
+
+        async editarCliente(id, { rut, nombre, correo }) {
+            const respuesta = await fetch("/api/clientes/" + encodeURIComponent(id), {
+                method: "PATCH",
+                headers: {
+                    Authorization: "Bearer " + accessToken,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ rut, nombre, correo }),
+            });
+
+            if (respuesta.status === 401) {
+                throw new Error("Tu acceso venció. Recarga la página e intenta de nuevo.");
+            }
+            if (!respuesta.ok) {
+                const error = await respuesta.json().catch(() => null);
+                throw new Error(error?.mensaje || "No se pudo editar el cliente.");
             }
 
             return respuesta.json();

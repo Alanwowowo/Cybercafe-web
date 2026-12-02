@@ -31,3 +31,14 @@ export function buscarClientePorId(id) {
         { projection: { _id: 1 } }
     );
 }
+
+export async function actualizarClientePorId(id, datosActualizados) {
+    return await clientes.findOneAndUpdate(
+        { _id: new ObjectId(id) },
+        { $set: datosActualizados },
+        {
+            returnDocument: "after",
+            projection: { nombre: 1, rut: 1, correo: 1 },
+        }
+    );
+}
