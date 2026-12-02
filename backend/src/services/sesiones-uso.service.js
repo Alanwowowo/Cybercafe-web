@@ -1,6 +1,9 @@
-import { buscarClientePorId } from "../repositories/clientes.repository.js";
-import { buscarEquipoPorId } from "../repositories/equipos.repository.js";
-import { insertarSesionUso, finalizarSesionUso, buscarSesionesUsoActivas, buscarSesionUsoActivaPorId } from "../repositories/sesiones-uso.repository.js";
+import { buscarClientePorId, buscarClientes } from "../repositories/clientes.repository.js";
+import { buscarEquipoPorId, buscarEquipos } from "../repositories/equipos.repository.js";
+import { insertarSesionUso, finalizarSesionUso, buscarSesionesUsoActivas, buscarSesionUsoActivaPorId, buscarSesionesUsoCerradas,
+} from "../repositories/sesiones-uso.repository.js";
+import { obtenerTarifaHora } from "./tarifa.service.js";
+import { conBloqueoEquipo } from "./bloqueo-equipos.js";
 
 function idValido(id) {
     return typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
@@ -14,33 +17,45 @@ export async function abrirSesionUso(datos) {
     }
 
     const cliente = await buscarClientePorId(clienteId);
-    if (!cliente) return { error: "CLIENTE_NO_ENCONTRADO" };
 
-    const equipo = await buscarEquipoPorId(equipoId);
-    if (!equipo) return { error: "EQUIPO_NO_ENCONTRADO" };
-    if (equipo.estado !== "disponible") {
-        return { error: "EQUIPO_NO_DISPONIBLE" };
+    if (!cliente) {
+        return { error: "CLIENTE_NO_ENCONTRADO" };
     }
 
-    try {
-        const sesion = await insertarSesionUso({ clienteId, equipoId });
+    return conBloqueoEquipo(equipoId, async () => {
+        const equipo = await buscarEquipoPorId(equipoId);
 
-        return {
-            sesion: {
-                id: sesion._id.toString(),
-                clienteId: sesion.clienteId.toString(),
-                equipoId: sesion.equipoId.toString(),
-                estado: sesion.estado,
-                inicio: sesion.inicio,
-            },
-        };
-    } catch (error) {
-        if (error?.code === 11000) {
-            return { error: "EQUIPO_OCUPADO" };
+        if (!equipo) {
+            return { error: "EQUIPO_NO_ENCONTRADO" };
         }
 
-        throw error;
-    }
+        if (equipo.estado !== "disponible") {
+            return { error: "EQUIPO_NO_DISPONIBLE" };
+        }
+
+        try {
+            const sesion = await insertarSesionUso({
+                clienteId,
+                equipoId,
+            });
+
+            return {
+                sesion: {
+                    id: sesion._id.toString(),
+                    clienteId: sesion.clienteId.toString(),
+                    equipoId: sesion.equipoId.toString(),
+                    estado: sesion.estado,
+                    inicio: sesion.inicio,
+                },
+            };
+        } catch (error) {
+            if (error?.code === 11000) {
+                return { error: "EQUIPO_OCUPADO" };
+            }
+
+            throw error;
+        }
+    });
 }
 
 export async function cerrarSesionUso(id, costosAdicionales = 0) {
@@ -54,7 +69,7 @@ export async function cerrarSesionUso(id, costosAdicionales = 0) {
     if (!activa) return { error: "SESION_ACTIVA_NO_ENCONTRADA" };
 
     const fin = new Date();
-    const tarifaHora = 1500;
+    const tarifaHora = await obtenerTarifaHora();
     const duracionMinutos = Math.max(1, Math.ceil((fin - activa.inicio) / 60000));
     const costoTiempo = Math.round(duracionMinutos * (tarifaHora / 60));
     const monto = costoTiempo + costosAdicionales;
@@ -101,4 +116,40 @@ export async function listarSesionesUsoActivas() {
         estado: sesion.estado,
         inicio: sesion.inicio,
     }));
+}
+
+export async function listarSesionesUsoCerradas(filtros = {}) {
+    const sesiones = await buscarSesionesUsoCerradas(filtros);
+    const clientes = await buscarClientes();
+    const equipos = await buscarEquipos();
+
+    const mapaClientes = {};
+    for (const c of clientes) {
+        mapaClientes[c._id.toString()] = c.nombre;
+    }
+
+    const mapaEquipos = {};
+    for (const e of equipos) {
+        mapaEquipos[e._id.toString()] = e.nombre || e.codigo || "Equipo";
+    }
+
+    return sesiones.map(sesion => {
+        const cId = sesion.clienteId.toString();
+        const eId = sesion.equipoId.toString();
+
+        return {
+            id: sesion._id.toString(),
+            clienteId: cId,
+            clienteNombre: mapaClientes[cId] || "Cliente desconocido",
+            equipoId: eId,
+            equipoNombre: mapaEquipos[eId] || "Equipo desconocido",
+            inicio: sesion.inicio,
+            fin: sesion.fin,
+            duracionMinutos: sesion.duracionMinutos,
+            tarifaHora: sesion.tarifaHora,
+            costoTiempo: sesion.costoTiempo,
+            costosAdicionales: sesion.costosAdicionales ?? 0,
+            monto: sesion.monto,
+        };
+    });
 }

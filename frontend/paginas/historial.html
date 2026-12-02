@@ -50,7 +50,7 @@
         </div>
     </aside>
 
-    <div class="contenido-pagina" x-data="gestionClientesSesiones">
+    <div class="contenido-pagina" x-data="gestionClientesSesiones('historial')">
         <header>
             <h1>Historial de sesiones</h1>
             <p>Sistema de gestión del cibercafé</p>
@@ -62,18 +62,28 @@
 
                 <div id="filtros-historial">
                     <div>
-                        <label for="filtro-cliente">Buscar por cliente:</label>
-                        <input type="text" id="filtro-cliente" x-model="filtroClienteHistorial" placeholder="Nombre">
+                        <label for="filtro-cliente">Cliente:</label>
+                        <select id="filtro-cliente" x-model="filtroClienteHistorial" @change="cargarHistorialDesdeApi()">
+                            <option value="">Todos los clientes</option>
+                            <template x-for="cliente in clientes" :key="cliente.mongoId">
+                                <option :value="cliente.mongoId" x-text="cliente.nombre"></option>
+                            </template>
+                        </select>
                     </div>
 
                     <div>
-                        <label for="filtro-equipo">Buscar por equipo:</label>
-                        <input type="text" id="filtro-equipo" x-model="filtroEquipoHistorial" placeholder="PC 01">
+                        <label for="filtro-equipo">Equipo:</label>
+                        <select id="filtro-equipo" x-model="filtroEquipoHistorial" @change="cargarHistorialDesdeApi()">
+                            <option value="">Todos los equipos</option>
+                            <template x-for="equipo in computadores" :key="equipo.id">
+                                <option :value="equipo.id" x-text="equipo.nombre"></option>
+                            </template>
+                        </select>
                     </div>
 
                     <div>
-                        <label for="filtro-fecha">Buscar por fecha:</label>
-                        <input type="date" id="filtro-fecha" x-model="filtroFechaHistorial">
+                        <label for="filtro-fecha">Fecha:</label>
+                        <input type="date" id="filtro-fecha" x-model="filtroFechaHistorial" @change="cargarHistorialDesdeApi()">
                     </div>
 
                     <div>
@@ -85,7 +95,13 @@
                             <option value="monto-asc">Monto (Menor a mayor)</option>
                         </select>
                     </div>
+
+                    <div style="align-self: end;">
+                        <button type="button" @click="limpiarFiltrosHistorial()">Limpiar filtros</button>
+                    </div>
                 </div>
+
+                <p x-show="mensajeError" x-text="mensajeError" style="color: red; margin-top: 10px;"></p>
             </section>
 
             <section>
@@ -97,24 +113,28 @@
                             <tr>
                                 <th>Cliente</th>
                                 <th>Computador</th>
-                                <th>Fecha</th>
+                                <th>Fecha y hora</th>
                                 <th>Duración</th>
+                                <th>Tarifa/hr</th>
+                                <th>Extras</th>
                                 <th>Monto pagado</th>
                             </tr>
                         </thead>
 
                         <tbody id="tabla-body-historial">
-                            <template x-for="(sesion, index) in historialFiltrado" :key="index">
+                            <template x-for="sesion in historialFiltrado" :key="sesion.id">
                                 <tr>
                                     <td x-text="sesion.cliente"></td>
                                     <td x-text="sesion.computador"></td>
-                                    <td x-text="sesion.fecha"></td>
+                                    <td x-text="sesion.fechaTexto"></td>
                                     <td x-text="sesion.duracion"></td>
-                                    <td x-text="'$' + sesion.monto"></td>
+                                    <td x-text="'$' + Number(sesion.tarifaHora || 0).toLocaleString('es-CL')"></td>
+                                    <td x-text="'$' + Number(sesion.extras || 0).toLocaleString('es-CL')"></td>
+                                    <td><strong x-text="'$' + Number(sesion.monto || 0).toLocaleString('es-CL')"></strong></td>
                                 </tr>
                             </template>
-                            <tr x-show="historialFiltrado.length === 0">
-                                <td colspan="5" style="text-align: center;">No se encontraron registros de sesiones.</td>
+                            <tr x-show="!cargandoHistorial && historialFiltrado.length === 0">
+                                <td colspan="7" style="text-align: center;">No se encontraron registros de sesiones.</td>
                             </tr>
                         </tbody>
                     </table>

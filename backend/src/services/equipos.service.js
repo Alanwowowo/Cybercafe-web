@@ -1,5 +1,6 @@
 import { buscarEquipos, insertarEquipo, actualizarEquipo } from "../repositories/equipos.repository.js";
 import { buscarIdsEquiposOcupados } from "../repositories/sesiones-uso.repository.js";
+import { conBloqueoEquipo } from "./bloqueo-equipos.js";
 
 const UBICACIONES_VALIDAS = new Set(["Sala principal", "Sala secundaria"]);
 const ESTADOS_EDITABLES = new Set(["disponible", "reservado", "fuera-servicio"]);
@@ -59,6 +60,7 @@ export async function editarEquipo(id, datos) {
         }
 
         const valor = datos[campo].trim();
+
         if (!valor || valor.length > limites[campo]) {
             return { error: "DATOS_INVALIDOS" };
         }
@@ -74,21 +76,26 @@ export async function editarEquipo(id, datos) {
         cambios[campo] = valor;
     }
 
-    if (cambios.estado !== undefined) {
-        const ocupados = await buscarIdsEquiposOcupados();
+    return conBloqueoEquipo(id, async () => {
+        if (cambios.estado !== undefined) {
+            const ocupados = await buscarIdsEquiposOcupados();
 
-        if (ocupados.includes(id.toLowerCase())) {
-            return { error: "EQUIPO_EN_USO" };
+            if (ocupados.includes(id.toLowerCase())) {
+                return { error: "EQUIPO_EN_USO" };
+            }
         }
-    }
 
-    const equipo = await actualizarEquipo(id, cambios);
-    if (!equipo) return { error: "EQUIPO_NO_ENCONTRADO" };
+        const equipo = await actualizarEquipo(id, cambios);
 
-    return {
-        id: equipo._id.toString(),
-        nombre: equipo.nombre,
-        ubicacion: equipo.ubicacion,
-        estado: equipo.estado
-    };
+        if (!equipo) {
+            return { error: "EQUIPO_NO_ENCONTRADO" };
+        }
+
+        return {
+            id: equipo._id.toString(),
+            nombre: equipo.nombre,
+            ubicacion: equipo.ubicacion,
+            estado: equipo.estado,
+        };
+    });
 }

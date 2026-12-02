@@ -1,20 +1,11 @@
+import { ObjectId } from "mongodb";
 import {
     buscarClientes,
     insertarCliente,
+    actualizarClientePorId,
 } from "../repositories/clientes.repository.js";
 
-export async function listarClientes() {
-    const clientes = await buscarClientes();
-
-    return clientes.map(cliente => ({
-        id: cliente._id.toString(),
-        rut: cliente.rut,
-        nombre: cliente.nombre,
-        correo: cliente.correo,
-    }));
-}
-
-export async function registrarCliente(datos) {
+function limpiarYValidarDatos(datos) {
     const rut = typeof datos?.rut === "string"
         ? datos.rut.trim().toUpperCase()
         : "";
@@ -36,8 +27,49 @@ export async function registrarCliente(datos) {
         return null;
     }
 
-    const cliente = { rut: rut.replace(/\./g, ""), nombre, correo };
-    const id = await insertarCliente(cliente);
+    return { rut: rut.replace(/\./g, ""), nombre, correo };
+}
 
+export async function listarClientes() {
+    const clientes = await buscarClientes();
+
+    return clientes.map(cliente => ({
+        id: cliente._id.toString(),
+        rut: cliente.rut,
+        nombre: cliente.nombre,
+        correo: cliente.correo,
+    }));
+}
+
+export async function registrarCliente(datos) {
+    const cliente = limpiarYValidarDatos(datos);
+    if (!cliente) {
+        return null;
+    }
+
+    const id = await insertarCliente(cliente);
     return { id, ...cliente };
+}
+
+export async function editarCliente(id, datos) {
+    if (!ObjectId.isValid(id)) {
+        return { error: "NO_ENCONTRADO" };
+    }
+
+    const datosLimpios = limpiarYValidarDatos(datos);
+    if (!datosLimpios) {
+        return { error: "DATOS_INVALIDOS" };
+    }
+
+    const clienteActualizado = await actualizarClientePorId(id, datosLimpios);
+    if (!clienteActualizado) {
+        return { error: "NO_ENCONTRADO" };
+    }
+
+    return {
+        id: clienteActualizado._id.toString(),
+        rut: clienteActualizado.rut,
+        nombre: clienteActualizado.nombre,
+        correo: clienteActualizado.correo,
+    };
 }
