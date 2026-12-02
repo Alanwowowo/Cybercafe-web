@@ -3,6 +3,7 @@ import { buscarEquipoPorId, buscarEquipos } from "../repositories/equipos.reposi
 import { insertarSesionUso, finalizarSesionUso, buscarSesionesUsoActivas, buscarSesionUsoActivaPorId, buscarSesionesUsoCerradas,
 } from "../repositories/sesiones-uso.repository.js";
 import { obtenerTarifaHora } from "./tarifa.service.js";
+import { conBloqueoEquipo } from "./bloqueo-equipos.js";
 
 function idValido(id) {
     return typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
@@ -16,33 +17,45 @@ export async function abrirSesionUso(datos) {
     }
 
     const cliente = await buscarClientePorId(clienteId);
-    if (!cliente) return { error: "CLIENTE_NO_ENCONTRADO" };
 
-    const equipo = await buscarEquipoPorId(equipoId);
-    if (!equipo) return { error: "EQUIPO_NO_ENCONTRADO" };
-    if (equipo.estado !== "disponible") {
-        return { error: "EQUIPO_NO_DISPONIBLE" };
+    if (!cliente) {
+        return { error: "CLIENTE_NO_ENCONTRADO" };
     }
 
-    try {
-        const sesion = await insertarSesionUso({ clienteId, equipoId });
+    return conBloqueoEquipo(equipoId, async () => {
+        const equipo = await buscarEquipoPorId(equipoId);
 
-        return {
-            sesion: {
-                id: sesion._id.toString(),
-                clienteId: sesion.clienteId.toString(),
-                equipoId: sesion.equipoId.toString(),
-                estado: sesion.estado,
-                inicio: sesion.inicio,
-            },
-        };
-    } catch (error) {
-        if (error?.code === 11000) {
-            return { error: "EQUIPO_OCUPADO" };
+        if (!equipo) {
+            return { error: "EQUIPO_NO_ENCONTRADO" };
         }
 
-        throw error;
-    }
+        if (equipo.estado !== "disponible") {
+            return { error: "EQUIPO_NO_DISPONIBLE" };
+        }
+
+        try {
+            const sesion = await insertarSesionUso({
+                clienteId,
+                equipoId,
+            });
+
+            return {
+                sesion: {
+                    id: sesion._id.toString(),
+                    clienteId: sesion.clienteId.toString(),
+                    equipoId: sesion.equipoId.toString(),
+                    estado: sesion.estado,
+                    inicio: sesion.inicio,
+                },
+            };
+        } catch (error) {
+            if (error?.code === 11000) {
+                return { error: "EQUIPO_OCUPADO" };
+            }
+
+            throw error;
+        }
+    });
 }
 
 export async function cerrarSesionUso(id, costosAdicionales = 0) {
