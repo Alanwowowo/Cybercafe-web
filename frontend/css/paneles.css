@@ -91,3 +91,20 @@
         font-size: 1.15rem;
         color: #f5f5f5;
     }
+
+    body .tarjeta-metrica .valor.valor-estado {
+        font-size: 1.2rem;
+        font-weight: 600;
+        color: #b8b8c7 !important;
+        letter-spacing: 0.2px;
+    }
+
+    body .tarjeta-admin p.valor-estado {
+        font-size: 0.95rem;
+        opacity: 0.85;
+    }
+
+    body .tarjeta-metrica .valor.valor-error,
+    body .tarjeta-admin p.valor-error {
+        color: #fca5a5 !important;
+    }
