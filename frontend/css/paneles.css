@@ -108,3 +108,109 @@
     body .tarjeta-admin p.valor-error {
         color: #fca5a5 !important;
     }
+
+/* Ingresos y uso por computador */
+.estadisticas-admin {
+    min-width: 0;
+}
+
+.estadisticas-admin .estadisticas-descripcion {
+    margin: 0 0 18px;
+    color: #b8b8c7;
+    line-height: 1.5;
+}
+
+.estadisticas-admin .estadistica-valor {
+    margin: 12px 0 0;
+    font-size: clamp(1.4rem, 2.5vw, 2rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #c4b5fd;
+    overflow-wrap: anywhere;
+}
+
+.estadisticas-admin .estadisticas-error {
+    padding: 14px;
+    color: #fca5a5;
+    background: rgba(127, 29, 29, 0.2);
+    border: 1px solid #f87171;
+    border-radius: 8px;
+}
+
+.estadisticas-admin .titulo-uso-equipos {
+    margin: 32px 0 12px;
+    color: #f5f5f5;
+}
+
+.estadisticas-admin .tabla-uso-contenedor {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid #3f3f5a;
+    border-radius: 10px;
+}
+
+.estadisticas-admin .tabla-uso-equipos {
+    width: 100%;
+    min-width: 580px;
+    margin: 0;
+    border-collapse: collapse;
+    background: #191925;
+}
+
+.estadisticas-admin .tabla-uso-equipos th,
+.estadisticas-admin .tabla-uso-equipos td {
+    padding: 14px 16px;
+    border-bottom: 1px solid #3f3f5a;
+    text-align: left;
+}
+
+.estadisticas-admin .tabla-uso-equipos th {
+    background: #232338;
+    color: #f5f5f5;
+}
+
+.estadisticas-admin .tabla-uso-equipos td {
+    color: #d4d4e0;
+    font-variant-numeric: tabular-nums;
+}
+
+.estadisticas-admin .tabla-uso-equipos th:not(:first-child),
+.estadisticas-admin .tabla-uso-equipos td:not(:first-child) {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.estadisticas-admin .tabla-uso-equipos td:first-child {
+    overflow-wrap: anywhere;
+}
+
+.estadisticas-admin .tabla-uso-equipos tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.estadisticas-admin .tabla-uso-equipos .equipo-mayor-uso td {
+    background: rgba(34, 211, 238, 0.1);
+    color: #67e8f9;
+}
+
+@media (max-width: 760px) {
+    .estadisticas-admin .grid-admin {
+        grid-template-columns: 1fr;
+    }
+
+    .estadisticas-admin .tabla-uso-equipos th,
+    .estadisticas-admin .tabla-uso-equipos td {
+        padding: 12px;
+    }
+}
+
+.estadisticas-admin .estadisticas-aviso {
+    margin: 0 0 20px;
+    padding: 14px;
+    color: #fde68a;
+    background: rgba(120, 53, 15, 0.2);
+    border: 1px solid #d97706;
+    border-radius: 8px;
+    line-height: 1.5;
+}
