@@ -96,6 +96,95 @@
                     </a>
                 </div>
             </div>
+
+            <section class="contenedor-admin estadisticas-admin"
+                x-data="estadisticasAdministracion()">
+
+                <h2 class="titulo-resumen">Ingresos y uso de equipos</h2>
+
+                <p class="estadisticas-descripcion">
+                    Resumen de todo el historial de sesiones cerradas.
+                </p>
+
+                <p x-show="cargando" role="status">
+                    Cargando estadísticas...
+                </p>
+
+                <p x-cloak x-show="error" x-text="error"
+                    class="estadisticas-error" role="alert"></p>
+
+                <div x-cloak x-show="!cargando && !error">
+                    <p class="estadisticas-aviso"
+                        x-show="sesionesIncompletas > 0"
+                        role="status">
+                        Hay <strong x-text="sesionesIncompletas"></strong>
+                        sesiones con cobros incompletos o inconsistentes.
+                        Se cuentan como usos, pero sus importes y minutos quedan fuera
+                        de las sumas. Los ingresos y la clasificación por minutos
+                        muestran únicamente los datos completos disponibles.
+                    </p>
+                    <div class="grid-admin">
+                        <article class="tarjeta-admin">
+                            <h3>Ingresos por tiempo de uso</h3>
+                            <p class="estadistica-valor"
+                                x-text="formatearMonto(ingresosTiempo)"></p>
+                        </article>
+
+                        <article class="tarjeta-admin">
+                            <h3>Ingresos por extras</h3>
+                            <p class="estadistica-valor"
+                                x-text="formatearMonto(ingresosExtras)"></p>
+                        </article>
+
+                        <article class="tarjeta-admin">
+                            <h3>Ingresos registrados</h3>
+                            <p class="estadistica-valor"
+                                x-text="formatearMonto(ingresosTotal)"></p>
+                        </article>
+                    </div>
+
+                    <h3 class="titulo-uso-equipos">Uso por computador</h3>
+
+                    <p class="estadisticas-descripcion">
+                        Ordenados de mayor a menor cantidad de minutos registrados
+                        en cobros completos. Los equipos con más minutos se resaltan.
+                    </p>
+
+                    <p x-show="usoEquipos.length === 0">
+                        No hay equipos para mostrar.
+                    </p>
+
+                    <div class="tabla-uso-contenedor"
+                        x-show="usoEquipos.length > 0">
+
+                        <table class="tabla-uso-equipos">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Computador</th>
+                                    <th scope="col">Sesiones cerradas</th>
+                                    <th scope="col">Minutos cobrados</th>
+                                    <th scope="col">Ingresos</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <template x-for="equipo in usoEquipos" :key="equipo.id">
+                                    <tr :class="{
+                                        'equipo-mayor-uso':
+                                            equipo.minutos > 0 &&
+                                            equipo.minutos === usoEquipos[0].minutos
+                                    }">
+                                        <td x-text="equipo.nombre"></td>
+                                        <td x-text="equipo.sesiones"></td>
+                                        <td x-text="equipo.minutos + (equipo.incompletas > 0 ? ' (parcial)' : '')"></td>
+                                        <td x-text="formatearMonto(equipo.ingresos) + (equipo.incompletas > 0 ? ' (parcial)' : '')"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
         </main>
 
         <footer>
@@ -107,6 +196,7 @@
 
     <script src="../js/aplicacion.js"></script>
     <script src="../js/paneles.js"></script>
+    <script src="../js/estadisticas-admin.js"></script>
     <script src="../js/pwa.js"></script>
 </body>
 
